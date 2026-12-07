@@ -1,0 +1,22 @@
+model_list:
+  - model_name: gpt-main
+    litellm_params:
+      model: openai/gpt-6.1-sol-inner # 关键: 加上 openai/ 前缀
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+  # 给 GPT 加一个 Claude Code 常用别名(或者直接用 claude-3-7-sonnet-20250219 骗过客户端识别)
+  - model_name: Claude-via-gpt
+    litellm_params:
+      model: openai/gpt-6.1-sol-inner # 关键: 加上 openai/ 前缀
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+# ================= 全局代理行为设置 =================
+litellm_settings:
+  drop_params: true # 自动剔除非 Anthropic/OpenAI 兼容参数
+  request_timeout: 600
+  num_retries: 2
+# ================= 路由与管理 =================
+router_settings:
+  routing_strategy: simple-shuffle
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

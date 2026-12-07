@@ -234,8 +234,8 @@ Claude Code CLI  ── (Anthropic /v1/messages) ──▶  LiteLLM Proxy (:4000
 在你的本机或服务器上创建一个独立目录:
 
 ```bash
-mkdir -p ~/litellm-gateway
-cd ~/litellm-gateway
+mkdir -p ./litellm
+cd ./litellm
 ```
 
 你将在这个目录下放置以下文件:
@@ -490,12 +490,12 @@ Claude
 
 ### 常见排查速查表(中转站 & 协议转换专属)
 
-| 现象 / 报错 | 原因分析 | 解决方法 |
-| :--- | :--- | :--- |
-| 调用 GPT 时报 `404` 或 `400 Unsupported parameter: user` | 新版 LiteLLM 默认把发给 `openai/*` 的 `/v1/messages` 请求转成 OpenAI Responses API (`/responses`), 但很多第三方中转站只支持 `/chat/completions` | 在 `.env` 中取消注释并开启 `LITELLM_USE_CHAT_COMPLETIONS_URL_FOR_ANTHROPIC_MESSAGES=true`, 重启网关即可 |
-| 调用 Gemini 时报 `404 Not Found` | 上游是 OpenAI 兼容格式的中转站, 但 `config.yaml` 用了 Google 原生的 `gemini/` 前缀 | 把 `config.yaml` 中 Gemini 的 `model` 前缀改为 `openai/你的gemini模型名`, 并在 `.env` 给 `GEMINI_API_BASE` 加上 `/v1` |
-| Claude Code 修改代码时报错 `thinking` / `reasoning` 字段不合法 | Claude Code 开启了深度思考(Extended Thinking), 部分中转站或旧模型不接受相关字段 | 在 `config.yaml` 中对应模型的 `litellm_params` 下加一行: `additional_drop_params: ["thinking", "reasoning", "enable_thinking", "context_management"]` |
-| `/model` 菜单里找不到 `gpt-main` | Claude Code 客户端过滤掉了不含 `Claude` 或 `anthropic` 字样的模型名 | 直接用手动命令 `/model gpt-main` 切换, 或使用上面配置好的 `Claude-via-gpt` 别名 |
+| 现象 / 报错                                                    | 原因分析                                                                                                                                        | 解决方法                                                                                                                                              |
+| :------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 调用 GPT 时报 `404` 或 `400 Unsupported parameter: user`       | 新版 LiteLLM 默认把发给 `openai/*` 的 `/v1/messages` 请求转成 OpenAI Responses API (`/responses`), 但很多第三方中转站只支持 `/chat/completions` | 在 `.env` 中取消注释并开启 `LITELLM_USE_CHAT_COMPLETIONS_URL_FOR_ANTHROPIC_MESSAGES=true`, 重启网关即可                                               |
+| 调用 Gemini 时报 `404 Not Found`                               | 上游是 OpenAI 兼容格式的中转站, 但 `config.yaml` 用了 Google 原生的 `gemini/` 前缀                                                              | 把 `config.yaml` 中 Gemini 的 `model` 前缀改为 `openai/你的gemini模型名`, 并在 `.env` 给 `GEMINI_API_BASE` 加上 `/v1`                                 |
+| Claude Code 修改代码时报错 `thinking` / `reasoning` 字段不合法 | Claude Code 开启了深度思考(Extended Thinking), 部分中转站或旧模型不接受相关字段                                                                 | 在 `config.yaml` 中对应模型的 `litellm_params` 下加一行: `additional_drop_params: ["thinking", "reasoning", "enable_thinking", "context_management"]` |
+| `/model` 菜单里找不到 `gpt-main`                               | Claude Code 客户端过滤掉了不含 `Claude` 或 `anthropic` 字样的模型名                                                                             | 直接用手动命令 `/model gpt-main` 切换, 或使用上面配置好的 `Claude-via-gpt` 别名                                                                       |
 
 -------------------------------------------------------------------------------------------------------
 
@@ -673,6 +673,353 @@ Claude
 3. 非 Claude 模型的稳定性提醒:
 
    OpenRouter 官方文档明确提示, Claude Code 是专门针对 Anthropic 模型调优的. 当你通过 `/model` 切到 GPT 或 Gemini 跑复杂的多文件重构时, 若遇到 Tool Calling 报错或格式错乱, 建议切回 Opus 作为主控, 或参考第一轮的方案一(Opus 主控 + MCP/插件调度 GPT 与 Gemini).
+
+-------------------------------------------------------------------------------------------------------
+
+我使用如下配置和方法部署 litellm:
+
+```bash
+$ tree -a .
+.
+├── .env
+├── README.md
+├── config.yaml
+├── docker-compose.quickstart.yml
+
+1 directory, 6 files
+$
+```
+
+
+`.env`
+```
+LITELLM_MASTER_KEY=...
+LITELLM_SALT_KEY=...
+
+OPENAI_API_KEY=...
+OPENAI_API_BASE=...
+```
+
+`config.yaml`
+```
+model_list:
+  - model_name: gpt-main
+    litellm_params:
+      model: gpt-6.1-sol-inner # [替换为你的实际 GPT 模型名, 如 gpt-5.1-Codex]
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+  # 给 GPT 加一个 Claude Code /model 菜单可识别的别名
+  - model_name: Claude-via-gpt
+    litellm_params:
+      model: gpt-6.1-sol-inner # [与上面保持一致]
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+# ================= 全局代理行为设置 =================
+litellm_settings:
+  drop_params: true # 自动剔除非 Anthropic 模型不支持的参数, 避免上游报 400
+  request_timeout: 600 # Agent 单次代码生成/多轮推理较慢, 超时时间建议设为 10 分钟
+  num_retries: 2 # 遇到上游偶发网络抖动或限流时自动重试
+# ================= 路由与容灾策略(可选) =================
+router_settings:
+  routing_strategy: simple-shuffle
+  # 如果你希望 Opus 额度耗尽或报错时自动降级到 GPT 或 Gemini, 可取消下面注释:
+  # fallbacks:
+  #   - Claude-opus: ["gpt-main", "gemini-main"]
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+```
+
+`docker-compose.quickstart.yml`
+```
+# LiteLLM quickstart stack: the gateway plus a Postgres database that stores
+# models, virtual keys, and spend logs. Used by
+# https://docs.litellm.ai/docs/proxy/docker_quick_start
+#
+#   curl -sSLO https://github.com/BerriAI/litellm/raw/main/litellm/deploy/docker/docker-compose.quickstart.yml
+#   printf 'LITELLM_MASTER_KEY=sk-%s\nLITELLM_SALT_KEY=sk-%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+#   docker compose -f docker-compose.quickstart.yml up -d
+#
+# Compose reads .env from this directory. Keep it: regenerating LITELLM_SALT_KEY
+# makes credentials already stored in the database unreadable. For anything
+# beyond local evaluation, pin the image to a specific release tag.
+services:
+  litellm:
+    image: docker.litellm.ai/berriai/litellm:v1.112.2
+    ports:
+      # LITELLM_BIND is empty by default, so this stays "4000:4000". The quickstart
+      # script sets it to "127.0.0.1:" so new installs listen on this machine only.
+      - "${LITELLM_BIND:-}${LITELLM_PORT:-4000}:4000"
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set it in .env - see the header of this file}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set it in .env - see the header of this file}
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:-litellm}@db:5432/litellm
+      STORE_MODEL_IN_DB: "True"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    command:
+      - "--config"
+      - "/app/config.yaml"
+      - "--port"
+      - "4000"
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-litellm}
+      POSTGRES_DB: litellm
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+volumes:
+  postgres_data:
+
+```
+
+```bash
+LITELLM_BIND=0.0.0.0: docker compose -f docker-compose.quickstart.yml up -d
+$ docker compose ls
+NAME                STATUS              CONFIG FILES
+litellm             running(2)          /Users/huzhi/work/code/py_code/claude/claude-code/gpt-gemini/litellm/docker-compose.quickstart.yml
+$
+```
+
+我访问 http://localhost:4000/ui/models-and-endpoints/ 并没有正常加载模型.
+litellm 容器日志如下:
+
+```
+All migrations have been successfully applied.
+
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+
+   ██╗     ██╗████████╗███████╗██╗     ██╗     ███╗   ███╗
+   ██║     ██║╚══██╔══╝██╔════╝██║     ██║     ████╗ ████║
+   ██║     ██║   ██║   █████╗  ██║     ██║     ██╔████╔██║
+   ██║     ██║   ██║   ██╔══╝  ██║     ██║     ██║╚██╔╝██║
+   ███████╗██║   ██║   ███████╗███████╗███████╗██║ ╚═╝ ██║
+   ╚══════╝╚═╝   ╚═╝   ╚══════╝╚══════╝╚══════╝╚═╝     ╚═╝
+
+
+#------------------------------------------------------------#
+#                                                            #
+#            'The thing I wish you improved is...'            #
+#        https://github.com/BerriAI/litellm/issues/new        #
+#                                                            #
+#------------------------------------------------------------#
+
+ Thank you for using LiteLLM! - Krrish & Ishaan
+
+
+
+Give Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new
+
+
+07:53:52 - LiteLLM Proxy:WARNING: login_throttle.py:126 - trusted_proxy_ranges is not set or not a valid list of ranges, so failed Admin UI sign-in attempts are limited per source address and username only. Set it to the address ranges of the proxies in front of LiteLLM, or to an empty list when clients connect directly, to also limit each source address across usernames.
+LiteLLM: Proxy initialized with Config, Set models:
+    gpt-main
+    Claude-via-gpt
+2026-12-07 07:53:52,520 - litellm_proxy_extras - INFO - Building index LiteLLM_SpendLogs_api_key_startTime_idx on LiteLLM_SpendLogs concurrently
+07:53:52 - LiteLLM Router:ERROR: registry.py:1102 - Error creating deployment: litellm.BadRequestError: LLM Provider NOT provided. Pass in the LLM provider you are trying to call. You passed model=gpt-6.1-sol-inner
+ Pass model as E.g. For 'Huggingface' inference endpoints pass in `completion(model='huggingface/starcoder',..)` Learn more: https://docs.litellm.ai/docs/providers, ignoring and continuing with other deployments.
+```
+请问我应该如何修改和验证
+
+
+从你提供的容器报错日志来看, 主要存在两个关键问题导致模型无法加载:
+
+---
+
+### 一、错误原因剖析
+
+#### 1. 核心报错: 模型未指定 Provider 前缀(直接导致模型加载失败)
+
+```bash
+litellm.BadRequestError: LLM Provider NOT provided. Pass in the LLM provider you are trying to call. You passed model=gpt-6.1-sol-inner
+```
+
+* 原因: `gpt-6.1-sol-inner` 不是 OpenAI 官方的标准公有模型名(如 `gpt-4o` 等), LiteLLM 无法自动推断其上游协议.
+
+* 规则: 对于私有、定制或第三方兼容接口的模型, LiteLLM 要求在 `model` 字段前显式加上 Provider 前缀(例如 `openai/`)或显式指定 `custom_llm_provider: openai`.
+
+#### 2. 隐性缺陷: `.env` 中的变量未传递进容器
+
+* 原因: 你在 `config.yaml` 中写了 `os.environ/OPENAI_API_KEY` 和 `os.environ/OPENAI_API_BASE`, 并在 `.env` 里定义了它们; 但 `docker-compose.quickstart.yml` 的 `litellm` 服务里没有配置 `env_file`, 也没有在 `environment` 列表里显式声明它们.
+
+* 后果: Docker Compose 默认不会把 `.env` 里的未声明变量直接注入到容器的 OS 环境变量中. 即便模型名称修复了, 容器内部也拿不到这个 Key 和 Base URL.
+
+---
+
+### 二、具体修改方案
+
+#### 步骤 1: 修改 `config.yaml`
+
+在 `model` 字段前加上 `openai/` 前缀:
+
+```yaml
+model_list:
+  - model_name: gpt-main
+    litellm_params:
+      model: openai/gpt-6.1-sol-inner # 关键: 加上 openai/ 前缀
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+
+  # 给 GPT 加一个 Claude Code 常用别名(或者直接用 claude-3-7-sonnet-20250219 骗过客户端识别)
+  - model_name: Claude-via-gpt
+    litellm_params:
+      model: openai/gpt-6.1-sol-inner # 关键: 加上 openai/ 前缀
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+
+# ================= 全局代理行为设置 =================
+litellm_settings:
+  drop_params: true # 自动剔除非 Anthropic/OpenAI 兼容参数
+  request_timeout: 600
+  num_retries: 2
+
+# ================= 路由与管理 =================
+router_settings:
+  routing_strategy: simple-shuffle
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+```
+
+---
+
+#### 步骤 2: 修改 `docker-compose.quickstart.yml`
+
+给 `litellm` 服务增加 `env_file: .env`, 确保容器内部能读取到环境变量:
+
+```yaml
+services:
+  litellm:
+    image: docker.litellm.ai/berriai/litellm:v1.112.2
+    ports:
+      - "${LITELLM_BIND:-}${LITELLM_PORT:-4000}:4000"
+    env_file: # 关键: 引入 .env 文件中的全部变量
+      - .env
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set it in .env - see the header of this file}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set it in .env - see the header of this file}
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:-litellm}@db:5432/litellm
+      STORE_MODEL_IN_DB: "True"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    command:
+      - "--config"
+      - "/app/config.yaml"
+      - "--port"
+      - "4000"
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-litellm}
+      POSTGRES_DB: litellm
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+volumes:
+  postgres_data:
+```
+
+---
+
+#### 步骤 3: 重启并重载服务
+
+由于 `docker-compose.quickstart.yml` 开启了 `STORE_MODEL_IN_DB: "True"`, 为了防止 Postgres 中残留之前错误的元数据, 建议重建容器:
+
+```bash
+# 停止现有容器
+docker compose -f docker-compose.quickstart.yml down
+
+# 重新启动
+LITELLM_BIND=0.0.0.0: docker compose -f docker-compose.quickstart.yml up -d
+```
+
+---
+
+### 三、验证步骤
+
+#### 1. 验证日志
+
+运行以下命令查看容器日志:
+
+```bash
+docker compose -f docker-compose.quickstart.yml logs -f litellm
+```
+
+正常表现:
+
+* 不再出现 `LiteLLM Router:ERROR ... litellm.BadRequestError`.
+
+* 可以看到类似 `LiteLLM: Proxy initialized with Config, Set models: gpt-main, Claude-via-gpt` 并且成功完成 deployment 构建.
+
+#### 2. 验证 Web UI
+
+刷新浏览器打开: `http://localhost:4000/ui/models-and-endpoints/`
+
+此时列表中应该能看到 `gpt-main` 和 `Claude-via-gpt` 两条 Model 记录.
+
+#### 3. 验证端点调用(核心特性: 协议转换)
+
+LiteLLM 的强大之处在于: 你向上游配置的是 `openai/` 协议, 但你可以向 LiteLLM 发起 Claude 原生的 `/v1/messages` 请求, LiteLLM 会在中间自动帮你转义!
+
+用 `curl` 测试 Claude 原生接口:
+
+```bash
+curl -i -X POST "http://localhost:4000/v1/messages" \
+  -H "Authorization: Bearer sk-661a5c13d67d7949346d5e4b4a1f75c70f64b71fb4fbc07b33c067f613f80a3a" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "Claude-via-gpt",
+    "max_tokens": 512,
+    "messages": [
+      {
+        "role": "user",
+        "content": "简述进程和线程的核心区别"
+      }
+    ]
+  }'
+```
+
+该请求发向 LiteLLM, LiteLLM 会转换成 `/v1/chat/completions` 发给你的紫东太初上游, 然后封装为 Anthropic 格式返回给客户端.
+
+#### 4. 对接 Claude Code
+
+测试成功后, 你在开发终端中直接运行:
+
+```bash
+# 指向本地的 LiteLLM 网关
+export ANTHROPIC_BASE_URL=http://localhost:4000
+export ANTHROPIC_AUTH_TOKEN=sk-661a5c13d67d7949346d5e4b4a1f75c70f64b71fb4fbc07b33c067f613f80a3a
+export ANTHROPIC_MODEL=Claude-via-gpt
+
+# 启动 Claude Code
+claude
+```
+
+此时 Claude Code 将完全正常运行, 之前困扰你的 `403 This group does not allow /v1/messages dispatch` 问题便被 LiteLLM 的协议代理层完美抹平.
+
+-------------------------------------------------------------------------------------------------------
+
+-------------------------------------------------------------------------------------------------------
 
 -------------------------------------------------------------------------------------------------------
 
