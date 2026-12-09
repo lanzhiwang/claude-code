@@ -6,7 +6,7 @@ model_list:
       api_key: os.environ/OPENAI_API_KEY
       api_base: os.environ/OPENAI_API_BASE
   # 给 GPT 加一个 Claude Code 常用别名
-  - model_name: Claude-via-gpt-6.1
+  - model_name: Claude-via-6.1
     litellm_params:
       model: openai/gpt-6.1-sol-inner # 关键: 加上 openai/ 前缀
       api_key: os.environ/OPENAI_API_KEY
@@ -18,7 +18,7 @@ model_list:
       api_key: os.environ/OPENAI_API_KEY
       api_base: os.environ/OPENAI_API_BASE
   # 别名 1: 对应 Claude 客户端代理别名
-  - model_name: Claude-via-gpt-6.2
+  - model_name: Claude-via-6.2
     litellm_params:
       model: openai/gpt-6.2-sol-inner
       api_key: os.environ/OPENAI_API_KEY
