@@ -1,13 +1,26 @@
 model_list:
-  - model_name: gpt-main
+  # ================= GPT 6.1 系列 =================
+  - model_name: gpt-6.1-main
     litellm_params:
       model: openai/gpt-6.1-sol-inner # 关键: 加上 openai/ 前缀
       api_key: os.environ/OPENAI_API_KEY
       api_base: os.environ/OPENAI_API_BASE
-  # 给 GPT 加一个 Claude Code 常用别名(或者直接用 claude-3-7-sonnet-20250219 骗过客户端识别)
-  - model_name: Claude-via-gpt
+  # 给 GPT 加一个 Claude Code 常用别名
+  - model_name: Claude-via-gpt-6.1
     litellm_params:
       model: openai/gpt-6.1-sol-inner # 关键: 加上 openai/ 前缀
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+  # ================= GPT 6.2 系列 =================
+  - model_name: gpt-6.2-main
+    litellm_params:
+      model: openai/gpt-6.2-sol-inner
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_API_BASE
+  # 别名 1: 对应 Claude 客户端代理别名
+  - model_name: Claude-via-gpt-6.2
+    litellm_params:
+      model: openai/gpt-6.2-sol-inner
       api_key: os.environ/OPENAI_API_KEY
       api_base: os.environ/OPENAI_API_BASE
 # ================= 全局代理行为设置 =================

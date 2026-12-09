@@ -18,6 +18,8 @@ services:
       - "${LITELLM_BIND:-}${LITELLM_PORT:-4000}:4000"
     env_file:
       - .env
+    # security_opt:
+    #   - seccomp:unconfined
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set it in .env - see the header of this file}
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set it in .env - see the header of this file}
@@ -35,6 +37,8 @@ services:
       - "4000"
   db:
     image: postgres:16
+    # security_opt:
+    #   - seccomp:unconfined
     environment:
       POSTGRES_USER: litellm
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-litellm}
