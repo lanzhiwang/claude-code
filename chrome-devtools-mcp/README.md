@@ -1,9 +1,11 @@
+
+--------------------------------------------------------------------------------------------
+
 Q: 假设你是一位精通 docker 的高级开发人员, 如果我在启动 docker 容器时使用了 --network host 参数, 我在容器中启动了一个服务, 例如 http://0.0.0.0:55346, 那么我是否需要在启动容器时使用 -p 55346:55346, 如果不使用 -p 55346:55346, 在我本地机器上是否可以访问 55346 端口
 
 你好! 作为一名 Docker 老兵, 我可以直接并确定地回答你:
 
-不需要使用 `-p 55346:55346`.
-如果不使用 `-p`, 你在本地机器上依然可以完全正常地访问 `55346` 端口.
+不需要使用 `-p 55346:55346`. 如果不使用 `-p`, 你在本地机器上依然可以完全正常地访问 `55346` 端口.
 
 下面我为你深入剖析一下原因, 以及在实际开发中需要注意的"坑":
 
@@ -23,7 +25,7 @@ Q: 假设你是一位精通 docker 的高级开发人员, 如果我在启动 doc
 
 如果你在启动时同时写了 `--network host` 和 `-p 55346:55346`, Docker 会直接忽略 `-p` 参数, 并在控制台给你抛出一个警告(Warning):
 
-```text
+```bash
 WARNING: Published ports are discarded when using host network mode
 ```
 
@@ -53,16 +55,17 @@ WARNING: Published ports are discarded when using host network mode
 
 * 在 Mac/Windows 本地开发环境: 强烈建议去掉 `--network host`, 改用默认的桥接网络, 并老老实实加上 `-p 55346:55346`. 这是在非 Linux 系统上暴露端口给宿主机最稳定有效的方式.
 
-
 --------------------------------------------------------------------------------------------
 
+Q: 我本地是 macOS, 在 macOS 上使用如下命令启动了一个端口 9222,
 
-Q: 我本地是 macos, 在 macos 上使用如下命令启动了一个端口 9222,
+```bash
+/Applications/Google\ Chrome.app/Contents/macOS/Google\ Chrome --remote-debugging-port=9222 --user-data-dir=~/work/code/py_code/claude/claude-client/chrome-profile-stable
 ```
-/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222 --user-data-dir=~/work/code/py_code/claude/claude-client/chrome-profile-stable
-```
-然后启动了一个容器,
-```
+
+然后启动了一个容器:
+
+```bash
 docker run -ti --rm \
 --name claude-client \
 --network host \
@@ -70,8 +73,10 @@ docker run -ti --rm \
 -w /claude-client \
 lanzhiwang/python:sha-d906f65 bash
 ```
+
 在容器的 claude code 中配置了 mcpServers
-```
+
+```json
 {
     "mcpServers": {
         "chrome-devtools": {
@@ -84,7 +89,8 @@ lanzhiwang/python:sha-d906f65 bash
     }
 }
 ```
-但是我在 claude code 中使用 chrome-devtools-mcp 连不上我 macos 上的浏览器, 我怀疑是容器内不能连接 macos 上的 9222 端口, 请问这个改如何解决
+
+但是我在 claude code 中使用 chrome-devtools-mcp 连不上我 macOS 上的浏览器, 我怀疑是容器内不能连接 macOS 上的 9222 端口, 请问这个该如何解决?
 
 你的直觉非常敏锐! 你的怀疑是 100% 正确的.
 
@@ -92,7 +98,7 @@ lanzhiwang/python:sha-d906f65 bash
 
 ### 🔍 为什么会连不上?
 
-1. `127.0.0.1` 的认知错位: 在 macOS 上, 虽然你加了 `--network host`, 但容器只是共享了 Docker 底层虚拟机(Linux VM) 的网络栈. 因此, 在容器里的 Claude Code 尝试连接 `http://127.0.0.1:9222` 时, 它是在 Docker 虚拟机内部 找 9222 端口.
+1. `127.0.0.1` 的认知错位: 在 macOS 上, 虽然你加了 `--network host`, 但容器只是共享了 Docker 底层虚拟机(Linux VM) 的网络栈. 因此, 在容器里的 Claude Code 尝试连接 `http://127.0.0.1:9222` 时, 它是在 Docker 虚拟机内部找 9222 端口.
 
 2. Chrome 的位置: 你的 Chrome 是直接跑在 macOS 宿主机上的, 它监听的是 macOS 的 `127.0.0.1`.
 
@@ -109,11 +115,12 @@ lanzhiwang/python:sha-d906f65 bash
 
 ```bash
 # 停止原来的 Chrome, 用这条新命令启动
-/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
+/Applications/Google\ Chrome.app/Contents/macOS/Google\ Chrome \
 --remote-debugging-port=9222 \
 --remote-debugging-address=0.0.0.0 \
 --user-data-dir=~/work/code/py_code/claude/claude-client/chrome-profile-stable
 ```
+
 (注意: 监听 `0.0.0.0` 意味着你局域网内的其他机器理论上也能连你的 Chrome 调试端口, 请确保你当前处于安全的网络环境.)
 
 #### 第二步: 修改 Claude Code (MCP Server) 的配置
@@ -157,12 +164,12 @@ lanzhiwang/python:sha-d906f65 bash
 
 重启服务后, 你的 Claude Code 就能完美指挥你 Mac 上的 Chrome 浏览器了! 去试试看吧!
 
-
 --------------------------------------------------------------------------------------------
 
-Q: 我在本地使用如下命令启动 Chrome,
-```
-$ /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
+Q: 我在本地使用如下命令启动 Chrome:
+
+```bash
+/Applications/Google\ Chrome.app/Contents/macOS/Google\ Chrome \
 --remote-debugging-port=9222 \
 --remote-debugging-address=0.0.0.0 \
 --user-data-dir=~/work/code/py_code/claude/claude-client/chrome-profile-stable
@@ -172,20 +179,22 @@ DevTools listening on ws://127.0.0.1:9222/devtools/browser/8522cff7-cfd0-4bd4-ae
 2026-05-26 11:29:39.494 Google Chrome[3255:31433] +[IMKInputSession subclass]: chose IMKInputSession_Modern
 [3255:31498:0526/112947.044315:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
 [3340:32494:0526/112958.384220:VERBOSE1:chrome/updater/event_history.cc:175] Failed to set permissions on /Library/Application Support/Google/GoogleUpdater/updater_history.jsonl: Operation not permitted (1)
-[3340:32494:0526/112958.384828:VERBOSE1:chrome/updater/updater.cc:352] Version: 149.0.7814.0, opt, x86_64, command line: /Library/Application Support/Google/GoogleUpdater/149.0.7814.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --wake-all --system --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
+[3340:32494:0526/112958.384828:VERBOSE1:chrome/updater/updater.cc:352] Version: 149.0.7814.0, opt, x86_64, command line: /Library/Application Support/Google/GoogleUpdater/149.0.7814.0/GoogleUpdater.app/Contents/macOS/GoogleUpdater --wake-all --system --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
 [3340:32494:0526/112958.384870:VERBOSE1:chrome/updater/updater.cc:355] OS version: 15.3.2, arch: x86_64, System uptime (seconds): 795, parent pid: 3255
 [3340:32494:0526/112958.389888:VERBOSE1:chrome/updater/event_history.cc:238] Failed to write history event: logging not initialized
 [3342:32500:0526/112958.398901:VERBOSE1:chrome/updater/event_history.cc:175] Failed to set permissions on /Library/Application Support/Google/GoogleUpdater/updater_history.jsonl: Operation not permitted (1)
-[3342:32500:0526/112958.399523:VERBOSE1:chrome/updater/updater.cc:352] Version: 149.0.7814.0, opt, x86_64, command line: /Library/Application Support/Google/GoogleUpdater/149.0.7814.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --crash-handler --system --database=/Library/Application Support/Google/GoogleUpdater/149.0.7814.0/Crashpad --url=https://clients2.google.com/cr/report --annotation=prod=Update4 --annotation=ver=149.0.7814.0 --handshake-fd=4 --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
+[3342:32500:0526/112958.399523:VERBOSE1:chrome/updater/updater.cc:352] Version: 149.0.7814.0, opt, x86_64, command line: /Library/Application Support/Google/GoogleUpdater/149.0.7814.0/GoogleUpdater.app/Contents/macOS/GoogleUpdater --crash-handler --system --database=/Library/Application Support/Google/GoogleUpdater/149.0.7814.0/Crashpad --url=https://clients2.google.com/cr/report --annotation=prod=Update4 --annotation=ver=149.0.7814.0 --handshake-fd=4 --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
 [3342:32500:0526/112958.399575:VERBOSE1:chrome/updater/updater.cc:355] OS version: 15.3.2, arch: x86_64, System uptime (seconds): 795, parent pid: 1
 [3342:32500:0526/112958.404654:VERBOSE1:chrome/updater/event_history.cc:238] Failed to write history event: logging not initialized
 [3342:32500:0526/112958.404794:ERROR:third_party/crashpad/crashpad/client/crash_report_database_mac.mm:109] mkdir /Library/Application Support/Google/GoogleUpdater/149.0.7814.0/Crashpad/new: Permission denied (13)
 [3342:32500:0526/112958.404918:VERBOSE1:chrome/updater/event_history.cc:238] Failed to write history event: logging not initialized
 ```
-似乎 --remote-debugging-address 参数没有作用, 看输出的日志 DevTools listening on ws://127.0.0.1:9222/devtools/browser/8522cff7-cfd0-4bd4-ae7e-146e5dcf2431 好像还只是监听 127.0.0.1,
+
+似乎 --remote-debugging-address 参数没有作用, 看输出的日志 DevTools listening on ws://127.0.0.1:9222/devtools/browser/8522cff7-cfd0-4bd4-ae7e-146e5dcf2431 好像还只是监听 127.0.0.1.
 
 我在容器中也验证了一下, 不能连接到 9222 端口
-```
+
+```bash
 root@629d4ac73a40:/claude-client# curl -v http://host.docker.internal:9222/json/version
 * Host host.docker.internal:9222 was resolved.
 * IPv6: (none)
@@ -220,21 +229,30 @@ root@629d4ac73a40:/claude-client#
 ### 🔍 深度解析你的日志
 
 1. 为什么 Chrome 日志还是显示 `127.0.0.1`?
+
 > `DevTools listening on ws://127.0.0.1:9222/...`
+>
 
 别被这行日志骗了! 在 Chrome 的底层源码中, 这行输出打印时是硬编码写死拼接了 `127.0.0.1` 的. 不管你 `address` 绑的是什么, 它这行日志基本都这么打. 但它实际上已经在 `0.0.0.0` 监听了.
 
-2. 为什么说你已经连上了?
+1. 为什么说你已经连上了?
+
 看你容器里 `curl` 的日志:
+
 > `* Connected to host.docker.internal (192.168.65.254) port 9222`
+>
 
 这说明 TCP 连接已经建立, Docker 容器完美地找到了 Mac 宿主机, 并且敲开了 9222 端口的大门. 网络层面毫无问题!
 
-3. 为什么报错 500?
+1. 为什么报错 500?
+
 看最后这句致命的报错:
+
 > `Host header is specified and is not an IP address or localhost.`
+>
 
 这是 Chrome DevTools 协议(CDP)自带的安全防御机制. Chrome 规定: 如果你通过 HTTP 请求来访问调试端口, 你的 HTTP `Host` 请求头必须是 `localhost`, 或者是一个纯粹的 IP 地址.
+
 当你使用 `http://host.docker.internal:9222` 时, 请求头带的是 `Host: host.docker.internal:9222`. Chrome 一看, 这是一个域名, 既不是 `localhost` 也不是 IP, 为了防止 DNS 重绑定攻击(DNS Rebinding Attack), Chrome 直接无情地拒绝了服务, 返回 500 报错.
 
 ---
@@ -246,6 +264,7 @@ root@629d4ac73a40:/claude-client#
 从你的 `curl` 日志里可以看到, Docker Desktop 给 Mac 宿主机分配的内部网关 IP 是 `192.168.65.254`(这是 Docker for Mac 默认且非常稳定的一个内部 IP).
 
 #### 第一步: 修改 Claude Code (MCP) 的配置
+
 把你配置里的 `host.docker.internal` 直接换成这个 IP 地址:
 
 ```json
@@ -263,42 +282,115 @@ root@629d4ac73a40:/claude-client#
 ```
 
 你可以先在容器里用 `curl` 验证一下:
+
 ```bash
 curl -v http://192.168.65.254:9222/json/version
 ```
+
 你会发现, 这次不仅连上了, 而且 Chrome 乖乖返回了 JSON 数据, 不会再报 500 错误了!
 
 #### 第二步: 防患未然, 给 Chrome 加一个跨域参数(强烈推荐)
+
 通过了 HTTP 的检查后, 接下来 MCP 工具会尝试建立 WebSocket 连接. 此时 Chrome 可能还会校验 `Origin` 头. 为了防止下一步又被 Chrome 拦截, 我们最好在启动 Chrome 时再加一个参数 `--remote-allow-origins=*`.
 
 你的终极 Chrome 启动命令应该是这样的:
 
 ```bash
-/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
+/Applications/Google\ Chrome.app/Contents/macOS/Google\ Chrome \
 --remote-debugging-port=9222 \
 --remote-debugging-address=0.0.0.0 \
 --remote-allow-origins="*" \
 --user-data-dir=~/work/code/py_code/claude/claude-client/chrome-profile-stable
+
 ```
 
 ### 🎯 总结
+
 1. 你的网络已经通了, 只是被 Chrome 的 HTTP Host 头校验拦截了.
+
 2. 将 MCP 配置中的 `host.docker.internal` 替换为 `192.168.65.254`.
+
 3. Chrome 启动参数加上 `--remote-allow-origins=*`.
 
 做完这两点, 重启 Chrome 和你的 Claude Code, 它们就能完美握手协作了!
 
 --------------------------------------------------------------------------------------------
 
+```bash
+############################################
 
---------------------------------------------------------------------------------------------
+open -na "Google Chrome" --args \
+  --remote-debugging-port=9222 \
+  --remote-debugging-address=0.0.0.0 \
+  --remote-allow-origins="*" \
+  --user-data-dir="$HOME/work/code/py_code/claude/claude-client/chrome-profile-stable"
 
+############################################
 
---------------------------------------------------------------------------------------------
+huzhi@colima-dev:/Users/huzhi/work/code/py_code/claude/claude-code$ curl -vvvv http://host.lima.internal:9222/json/version
+* Host host.lima.internal:9222 was resolved.
+* IPv6: (none)
+* IPv4: 192.168.5.2
+*   Trying 192.168.5.2:9222...
+* Connected to host.lima.internal (192.168.5.2) port 9222
+> GET /json/version HTTP/1.1
+> Host: host.lima.internal:9222
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/1.1 500 Internal Server Error
+< Content-Length:63
+< Content-Type:text/html
+<
+* Connection #0 to host host.lima.internal left intact
+Host header is specified and is not an IP address or localhost.
+huzhi@colima-dev:/Users/huzhi/work/code/py_code/claude/claude-code$
+huzhi@colima-dev:/Users/huzhi/work/code/py_code/claude/claude-code$ curl -vvvv http://192.168.5.2:9222/json/version
+*   Trying 192.168.5.2:9222...
+* Connected to 192.168.5.2 (192.168.5.2) port 9222
+> GET /json/version HTTP/1.1
+> Host: 192.168.5.2:9222
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/1.1 200 OK
+< Content-Security-Policy:frame-ancestors 'none'
+< Content-Length:453
+< Content-Type:application/json; charset=UTF-8
+<
+{
+   "Browser": "Chrome/159.0.8154.59",
+   "File-Path-Style": "posix",
+   "Protocol-Version": "1.3",
+   "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "V8-Version": "15.9.128.52",
+   "WebKit-Version": "537.36 (@feb46ee808abee961e9321277b70b55697d3f8ad)",
+   "webSocketDebuggerUrl": "ws://192.168.5.2:9222/devtools/browser/126ab705-4163-4c2e-ae93-305502501af2"
+}
+* Connection #0 to host 192.168.5.2 left intact
+huzhi@colima-dev:/Users/huzhi/work/code/py_code/claude/claude-code$
 
+############################################
+```
 
---------------------------------------------------------------------------------------------
+`.mcp.json`
 
+* https://www.npmjs.com/package/chrome-devtools-mcp?activeTab=versions
 
---------------------------------------------------------------------------------------------
-
+```json
+{
+    "mcpServers": {
+        "chrome-devtools": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "chrome-devtools-mcp@1.1.1",
+                "--browserUrl",
+                "http://192.168.5.2:9222",
+                "--no-performance-crux",
+                "--no-usage-statistics"
+            ]
+        }
+    }
+}
+```
