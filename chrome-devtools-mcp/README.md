@@ -394,3 +394,156 @@ huzhi@colima-dev:/Users/huzhi/work/code/py_code/claude/claude-code$
     }
 }
 ```
+
+--------------------------------------------------------------------------------------------
+
+Q: 在 claude code 中的 MCP 有两个来源, 第一是直接进行安装, 例如在项目目录下:
+
+```bash
+$ cat .mcp.json
+{
+    "mcpServers": {
+        "chrome-devtools": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "chrome-devtools-mcp@1.1.1",
+                "--browserUrl",
+                "http://192.168.5.2:9222",
+                "--no-performance-crux",
+                "--no-usage-statistics"
+            ]
+        }
+    }
+}
+$
+```
+
+第二是通过插件进行安装, 如下所示:
+
+```bash
+/plugin marketplace add ChromeDevTools/chrome-devtools-mcp
+/plugin install chrome-devtools-mcp@chrome-devtools-plugins
+```
+
+插件中是带有 Chrome DevTools MCP 的, 那么我如何设置插件中的 Chrome DevTools MCP 启动时带有一些参数, 例如 `--browserUrl http://192.168.5.2:9222 --no-performance-crux --no-usage-statistics`?
+
+在 Claude Code 中, 通过 `/plugin install` 安装的插件与本地 `.mcp.json` 是两套相对独立的配置体系:
+
+- 项目级的 `.mcp.json`: 仅控制手动配置的 MCP 服务.
+
+- 插件安装的 MCP: 插件不仅包含 MCP 服务, 还打包了专门的 Agent Skills(如 a11y 审查、性能分析等预设 Prompt). 其 MCP 启动参数直接硬编码在插件自身的 `plugin.json` 清单中, 因此它默认不会读取你当前项目的 `.mcp.json`.
+
+如果你希望让插件中的 Chrome DevTools MCP 带上 `--browserUrl` 等自定义参数, 通常有以下两种解决方案:
+
+---
+
+### 方案一: 直接修改插件的本地缓存配置文件(最直接有效)
+
+Claude Code 安装市场插件时, 会将文件克隆并解压到 `~/.claude/plugins/cache/` 目录下. 你可以直接修改其运行清单.
+
+#### 1. 查找插件的清单文件
+
+在终端(或虚拟机中)运行:
+
+```bash
+find ~/.claude/plugins/cache -name "plugin.json" | grep "chrome-devtools"
+```
+
+通常路径类似于:
+
+```bash
+~/.claude/plugins/cache/chrome-devtools-plugins/chrome-devtools-mcp/latest/.claude-plugin/plugin.json
+```
+
+(或者在版本号目录, 如 `1.15.0/.claude-plugin/plugin.json`)
+
+#### 2. 修改配置
+
+使用 `vim` 或其他编辑器打开该 `plugin.json`:
+
+```bash
+vim ~/.claude/plugins/cache/chrome-devtools-plugins/chrome-devtools-mcp/*/.claude-plugin/plugin.json
+```
+
+找到 `mcpServers` 下的 `args`, 补充你的自定义参数:
+
+```json
+{
+    "name": "chrome-devtools-mcp",
+    "mcpServers": {
+        "chrome-devtools": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "chrome-devtools-mcp@latest",
+                "--browserUrl",
+                "http://192.168.5.2:9222",
+                "--no-performance-crux",
+                "--no-usage-statistics"
+            ]
+        }
+    }
+}
+```
+
+#### 3. 使配置生效
+
+修改保存后, 在 Claude Code 会话中运行 `/reload-plugins`, 或直接退出重新进入 Claude Code.
+
+> 提示: 如果后续你运行了 `/plugin update`, 该缓存可能会被官方版本覆盖还原, 更新后需要重新确认该文件.
+>
+
+---
+
+### 方案二: 保留插件的 Skills, 将 MCP 交给 `.mcp.json` 管理(社区推荐的最佳实践)
+
+很多开发者的核心诉求是: 想要插件自带的 6+ 个专业 Skills(如自动化性能追踪、无障碍检查等), 又想用项目级 `.mcp.json` 灵活自定义参数并提交 Git.
+
+可以通过以下方式组合使用:
+
+1. 保留插件安装:
+
+   继续通过 `/plugin install chrome-devtools-mcp@chrome-devtools-plugins` 安装插件, 保留其自带的扩展能力.
+
+2. 在 Claude 中关闭插件自带的 MCP 服务:
+
+   在 Claude Code 会话中输入 `/mcp`, 通过交互式菜单找到插件注入的 `chrome-devtools` 服务, 选择 Disable(禁用) 或通过 `/mcp toggle` 关闭它.
+
+3. 在项目中使用你的 `.mcp.json`:
+
+   保留你在问题中写的 `.mcp.json`:
+
+```json
+{
+    "mcpServers": {
+        "chrome-devtools": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "chrome-devtools-mcp@latest",
+                "--browserUrl",
+                "http://192.168.5.2:9222",
+                "--no-performance-crux",
+                "--no-usage-statistics"
+            ]
+        }
+    }
+}
+```
+
+4. 效果:
+
+   - 插件提供的 Skills 依然能在对话中被调用.
+
+   - 当 Skills 调用工具时, 会无缝绑定到由 `.mcp.json` 启动、连接了 `192.168.5.2:9222` 的调试实例上.
+
+   - 插件更新也不会破坏你的自定义参数.
+
+--------------------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------------------
