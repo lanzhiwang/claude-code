@@ -542,6 +542,102 @@ vim ~/.claude/plugins/cache/chrome-devtools-plugins/chrome-devtools-mcp/*/.claud
 
 --------------------------------------------------------------------------------------------
 
+Q: 我使用 npm 安装了相关的包, 如下所示:
+```bash
+npm i chrome-devtools-mcp@1.16.0 -g
+```
+请问我如何找到 chrome-devtools-mcp 包安装的所有文件, 目录 `$(npm root -g)/chrome-devtools-mcp` 可以吗?
+
+可以, 但严格来说并不完全是"所有"文件.
+
+---
+
+### 1. 目录说明
+
+当你执行 `npm i -g` 全局安装一个带有命令行工具(CLI / MCP)的包时, 文件实际上会被放在两个主要位置:
+
+#### ① 包的主体文件: `$(npm root -g)/chrome-devtools-mcp`(你的猜想完全正确)
+
+该目录包含了包的全部核心实现文件, 包括:
+
+- 编译生成的 JS/TS 代码(如 `build/` 或 `dist/` 目录)
+
+- `package.json`
+
+- `README.md` / `LICENSE`
+
+- 私有依赖或子模块(若有)
+
+你可以在该目录下查看全部内容:
+
+```bash
+ls -la "$(npm root -g)/chrome-devtools-mcp"
+
+# 或者递归查看树形结构
+tree -L 3 "$(npm root -g)/chrome-devtools-mcp"
+
+```
+
+#### ② 全局可执行软链接: `$(npm prefix -g)/bin/`(容易被忽略的部分)
+
+为了让终端能直接执行 `chrome-devtools` 命令, npm 还会将 `package.json` 中定义在 `bin` 字段下的执行入口, 软链接到全局可执行路径中.
+
+你可以通过以下命令找到这个软链接:
+
+```bash
+which chrome-devtools
+
+# 查看软链接指向的具体入口文件
+ls -l "$(which chrome-devtools)"
+
+```
+
+通常它会显示类似于:
+
+```bash
+/home/huzhi.guest/.nvm/versions/node/v24.x.x/bin/chrome-devtools -> ../lib/node_modules/chrome-devtools-mcp/build/src/index.js
+```
+
+---
+
+### 2. 如何列出该包安装的所有文件?
+
+如果你想列出由该包安装的所有具体文件清单, 可以运行以下命令:
+
+#### 方式 A: 直接列出包主体目录下的所有文件
+
+```bash
+find "$(npm root -g)/chrome-devtools-mcp" -type f
+```
+
+#### 方式 B: 查看 npm 发布的原始打包文件清单
+
+如果你想查看该包在 npm 上打包发布的原始文件(排除本地生成的杂项):
+
+```bash
+npm pack --dry-run chrome-devtools-mcp@1.16.0
+```
+
+#### 方式 C: 结合查看可执行入口文件
+
+查看 `package.json` 中定义的 `bin` 和入口位置:
+
+```bash
+cat "$(npm root -g)/chrome-devtools-mcp/package.json" | grep -A 5 '"bin"'
+```
+
+---
+
+### 3. 在 Colima / nvm 环境下的提示
+
+因为你在 Colima 中通过 `nvm` 安装了 Node.js, 所以:
+
+- `npm root -g` 解析出的绝对路径一般形如: `$HOME/.nvm/versions/node/<node版本>/lib/node_modules`
+
+- `npm prefix -g` 解析出的绝对路径一般形如: `$HOME/.nvm/versions/node/<node版本>`
+
+直接使用 `$(npm root -g)/chrome-devtools-mcp` 会自动跟随当前所选的 Node 版本动态解析, 是完全可靠且标准的做法.
+
 --------------------------------------------------------------------------------------------
 
 --------------------------------------------------------------------------------------------
